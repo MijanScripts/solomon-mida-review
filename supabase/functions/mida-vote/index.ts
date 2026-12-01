@@ -1,4 +1,4 @@
-// MR.4E — Anonymous public poll. Deploy only to the MIDA Review project.
+// MR.10H — Anonymous poll with optional feedback and one-time brochure delivery.
 import { isIP } from "node:net";
 
 // Exact allowed origins; bind the CAPTCHA hostname to the requesting origin.
@@ -27,7 +27,7 @@ async function readBody(req: Request): Promise<unknown> {
       const { done, value } = await reader.read();
       if (done) break;
       length += value.byteLength;
-      if (length > 4096) {
+      if (length > 32768) {
         await reader.cancel();
         throw new Error("body");
       }
@@ -82,12 +82,29 @@ Deno.serve(async (req) => {
   let input: unknown;
   try { input = await readBody(req); } catch { return reply("invalid_request", 400); }
   if (!input || typeof input !== "object" || Array.isArray(input)) return reply("invalid_request", 400);
-  const { option, county, browser_id, token } = input as Record<string, unknown>;
+  const { option, county, browser_id, token, message = "", email = "", brochure_requested = false } = input as Record<string, unknown>;
   if (typeof option !== "string" || !options.has(option) ||
       typeof county !== "string" || !counties.has(county) ||
       typeof browser_id !== "string" || !uuid.test(browser_id) ||
       typeof token !== "string" || !token.length || token.length > 2048) {
     return reply("invalid_request", 400);
+  }
+
+  // Older clients omit all three optional fields. No subscription or contact
+  // information is retained unless the visitor requests a one-time PDF email.
+  if (typeof brochure_requested !== "boolean" ||
+      typeof message !== "string" || message.length > 2000 ||
+      /[\u0000\uD800-\uDFFF]/u.test(message) ||
+      typeof email !== "string" || email.length > 254) {
+    return reply("invalid_request", 400);
+  }
+  const feedback = message.trim();
+  const recipient = brochure_requested ? email.trim().toLowerCase() : "";
+  if (brochure_requested && (
+      recipient.length < 3 || recipient.length > 254 ||
+      !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(recipient) ||
+      /[\u0000-\u001f\u007f\uD800-\uDFFF]/u.test(recipient))) {
+    return reply("invalid_email", 400);
   }
 
   const url = Deno.env.get("SUPABASE_URL");
@@ -104,7 +121,7 @@ Deno.serve(async (req) => {
     const voterDigest = await digest(key, "voter", browser_id.toLowerCase());
     const browserDigest = await digest(key, "browser", browser_id.toLowerCase());
 
-    async function rpc(name: string, body: Record<string, string>): Promise<unknown> {
+    async function rpc(name: string, body: Record<string, unknown>): Promise<unknown> {
       const res = await fetch(url!.replace(/\/$/, "") + "/rest/v1/rpc/" + name, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: serviceKey!, Authorization: "Bearer " + serviceKey! },
@@ -132,15 +149,28 @@ Deno.serve(async (req) => {
       return reply("captcha_failed", 400);
     }
     const tokenDigest = await digest(key, "captcha", token);
-    const outcome = await rpc("mida_submit_verified_vote", {
-      p_option_code: option, p_county: county, p_voter_digest_hex: voterDigest, p_token_digest_hex: tokenDigest,
+    // The extended RPC reuses the verified vote function and atomically
+    // records optional feedback and the one-time delivery request.
+    const outcome = await rpc("mida_submit_vote_extended", {
+      p_option_code: option,
+      p_county: county,
+      p_voter_digest_hex: voterDigest,
+      p_token_digest_hex: tokenDigest,
+      p_message: feedback || null,
+      p_name: null,
+      p_email: recipient || null,
+      p_whatsapp: null,
+      p_brochure_requested: brochure_requested,
+      p_updates_requested: false,
     });
     switch (outcome) {
       case "vote_accepted": return reply(outcome, 200);
       case "already_voted": return reply(outcome, 409);
       case "captcha_already_used": return reply(outcome, 409);
       case "poll_closed": return reply(outcome, 409);
-      case "invalid_voter": case "invalid_option": case "invalid_county": case "invalid_captcha": return reply("invalid_request", 400);
+      case "invalid_email": return reply(outcome, 400);
+      case "invalid_voter": case "invalid_option": case "invalid_county": case "invalid_captcha":
+      case "invalid_feedback": case "invalid_consent": case "invalid_whatsapp": return reply("invalid_request", 400);
       default: return reply("service_unavailable", 503);
     }
   } catch {
