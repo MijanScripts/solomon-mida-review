@@ -181,6 +181,8 @@ const submit=form.querySelector('button[type=submit]');
 const captchaHost=document.getElementById('poll-captcha');
 const choices=[...form.querySelectorAll('input[name=v]')];
 const messageInput=document.getElementById('poll-message');
+const nameInput=document.getElementById('poll-name');
+const contactInput=document.getElementById('poll-contact');
 const brochureRequested=document.getElementById('brochure-requested');
 const brochureEmail=document.getElementById('brochure-email');
 const brochureFields=document.getElementById('brochure-email-fields');
@@ -213,6 +215,8 @@ function sync(){
   sel.disabled=!canVote;
   countyPicker.setDisabled(!canVote);
   messageInput.disabled=!canVote;
+  nameInput.disabled=!canVote;
+  contactInput.disabled=!canVote;
   brochureRequested.disabled=!canVote;
   brochureFields.hidden=!brochureRequested.checked;
   brochureEmail.disabled=!canVote||!brochureRequested.checked;
@@ -306,6 +310,8 @@ function resetCaptcha(){
 function markVoted(){
   voted=true;
   messageInput.value='';
+  nameInput.value='';
+  contactInput.value='';
   brochureEmail.value='';
   brochureRequested.checked=false;
   try{localStorage.setItem(VOTED_KEY,browserId);}catch{}
@@ -328,7 +334,18 @@ form.addEventListener('submit',async e=>{
     err.textContent='Please enter a valid message of no more than 2,000 characters.';
     messageInput.focus();return;
   }
-  const payload={option:selected.value,county:sel.value,browser_id:browserId,token,message,email,brochure_requested:requested};
+  const name=nameInput.value.trim();
+  const contactNumber=contactInput.value.trim();
+  const normalizedContact=contactNumber.replace(/[ ()-]/g,'');
+  if(name.length>120||/[\u0000-\u001f\u007f-\u009f\uD800-\uDFFF]/u.test(name)){
+    err.textContent='Please enter a valid name of no more than 120 characters.';
+    nameInput.focus();return;
+  }
+  if(contactNumber&&(contactNumber.length>40||!/^\+?[0-9 ()-]+$/.test(contactNumber)||!/^\+?[0-9]{7,15}$/.test(normalizedContact))){
+    err.textContent='Please enter a valid contact number containing 7 to 15 digits, or leave it blank.';
+    contactInput.focus();return;
+  }
+  const payload={option:selected.value,county:sel.value,browser_id:browserId,token,message,name,contact_number:normalizedContact,email,brochure_requested:requested};
   pending=true;err.textContent='';sync();
   try{
     const response=await fetch(API+'/functions/v1/mida-vote',{
@@ -346,6 +363,8 @@ form.addEventListener('submit',async e=>{
     else if(response.status===409&&result.code==='already_voted'){markVoted();}
     else if(result.code==='poll_closed'){pollStatus='closed';err.textContent='Voting is currently closed.';}
     else if(result.code==='invalid_email'){err.textContent='Please enter a valid email address to receive the brochure.';}
+    else if(result.code==='invalid_name'){err.textContent='Please enter a valid name, or leave it blank.';}
+    else if(result.code==='invalid_whatsapp'){err.textContent='Please enter a valid contact number, or leave it blank.';}
     else if(result.code==='rate_limited'){err.textContent='Too many attempts. Please try again in ten minutes.';}
     else if(['captcha_failed','captcha_already_used'].includes(result.code)){err.textContent='Verification expired or failed. Please complete a new verification.';}
     else {err.textContent='Your vote could not be confirmed. Please try again.';}
