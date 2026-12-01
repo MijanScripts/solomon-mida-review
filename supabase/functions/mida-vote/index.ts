@@ -1,4 +1,4 @@
-// MR.10H — Anonymous poll with optional feedback and one-time brochure delivery.
+// MR.10J — Public poll with optional private contacts, feedback and one-time brochure delivery.
 import { isIP } from "node:net";
 
 // Exact allowed origins; bind the CAPTCHA hostname to the requesting origin.
@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
   let input: unknown;
   try { input = await readBody(req); } catch { return reply("invalid_request", 400); }
   if (!input || typeof input !== "object" || Array.isArray(input)) return reply("invalid_request", 400);
-  const { option, county, browser_id, token, message = "", email = "", brochure_requested = false } = input as Record<string, unknown>;
+  const { option, county, browser_id, token, message = "", name = "", contact_number = "", email = "", brochure_requested = false } = input as Record<string, unknown>;
   if (typeof option !== "string" || !options.has(option) ||
       typeof county !== "string" || !counties.has(county) ||
       typeof browser_id !== "string" || !uuid.test(browser_id) ||
@@ -90,13 +90,28 @@ Deno.serve(async (req) => {
     return reply("invalid_request", 400);
   }
 
-  // Older clients omit all three optional fields. No subscription or contact
-  // information is retained unless the visitor requests a one-time PDF email.
+  // Older clients may omit optional fields. Contact details are independent
+  // of brochure consent; subscriptions remain disabled.
   if (typeof brochure_requested !== "boolean" ||
       typeof message !== "string" || message.length > 2000 ||
       /[\u0000\uD800-\uDFFF]/u.test(message) ||
       typeof email !== "string" || email.length > 254) {
     return reply("invalid_request", 400);
+  }
+  if (typeof name !== "string" || name.length > 120 ||
+      /[\u0000-\u001f\u007f-\u009f\uD800-\uDFFF]/u.test(name)) {
+    return reply("invalid_name", 400);
+  }
+  if (typeof contact_number !== "string" || contact_number.length > 40) {
+    return reply("invalid_whatsapp", 400);
+  }
+  const fullName = name.trim();
+  const contactInput = contact_number.trim();
+  const contact = contactInput.replace(/[ ()-]/g, "");
+  if (contactInput && (
+      !/^\+?[0-9 ()-]+$/.test(contactInput) ||
+      !/^\+?[0-9]{7,15}$/.test(contact))) {
+    return reply("invalid_whatsapp", 400);
   }
   const feedback = message.trim();
   const recipient = brochure_requested ? email.trim().toLowerCase() : "";
@@ -157,9 +172,9 @@ Deno.serve(async (req) => {
       p_voter_digest_hex: voterDigest,
       p_token_digest_hex: tokenDigest,
       p_message: feedback || null,
-      p_name: null,
+      p_name: fullName || null,
       p_email: recipient || null,
-      p_whatsapp: null,
+      p_whatsapp: contact || null,
       p_brochure_requested: brochure_requested,
       p_updates_requested: false,
     });
@@ -168,13 +183,13 @@ Deno.serve(async (req) => {
       case "already_voted": return reply(outcome, 409);
       case "captcha_already_used": return reply(outcome, 409);
       case "poll_closed": return reply(outcome, 409);
-      case "invalid_email": return reply(outcome, 400);
+      case "invalid_email": case "invalid_whatsapp": return reply(outcome, 400);
       case "invalid_voter": case "invalid_option": case "invalid_county": case "invalid_captcha":
-      case "invalid_feedback": case "invalid_consent": case "invalid_whatsapp": return reply("invalid_request", 400);
+      case "invalid_feedback": case "invalid_consent": return reply("invalid_request", 400);
       default: return reply("service_unavailable", 503);
     }
   } catch {
-    // Never log tokens, identifiers, votes, secrets, or raw IP addresses.
+    // Never log tokens, identifiers, votes, contacts, secrets, or raw IP addresses.
     return reply("service_unavailable", 503);
   }
 });
