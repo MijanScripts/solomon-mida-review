@@ -1,0 +1,143 @@
+// MR.4E — Anonymous public poll. Deploy only to the MIDA Review project.
+import { isIP } from "node:net";
+
+const ORIGIN = "https://mijanscripts.github.io";
+const HOSTNAME = "mijanscripts.github.io";
+const ACTION = "mida_vote";
+const options = new Set(["accept", "review", "reject"]);
+const counties = new Set([
+  "Bomi", "Bong", "Gbarpolu", "Grand Bassa", "Grand Cape Mount",
+  "Grand Gedeh", "Grand Kru", "Lofa", "Margibi", "Maryland",
+  "Montserrado", "Nimba", "River Cess", "River Gee", "Sinoe", "Diaspora",
+]);
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const encoder = new TextEncoder();
+const cors = {
+  "Access-Control-Allow-Origin": ORIGIN,
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "content-type",
+  "Vary": "Origin",
+  "Cache-Control": "no-store",
+};
+function reply(code: string, status: number) {
+  return Response.json({ code }, { status, headers: cors });
+}
+async function readBody(req: Request): Promise<unknown> {
+  const reader = req.body?.getReader();
+  if (!reader) throw new Error("body");
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let length = 0, body = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > 4096) {
+        await reader.cancel();
+        throw new Error("body");
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(body + decoder.decode());
+  } finally { reader.releaseLock(); }
+}
+async function digest(key: CryptoKey, scope: string, value: string) {
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode("mida-review:" + scope + ":" + value));
+  return Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2, "0")).join("");
+}
+function clientIp(req: Request): string | null {
+  // Never fall back to caller-controlled X-Forwarded-For.
+  // Verify this hosted ingress contract before opening the poll.
+  const ip = req.headers.get("cf-connecting-ip")?.trim() ?? "";
+  const family = isIP(ip);
+  if (family === 4) return ip;
+  if (family === 6) {
+    const normalized = new URL("http://[" + ip + "]/").hostname.slice(1, -1);
+    // Treat IPv4-mapped addresses consistently.
+    if (normalized.startsWith("::ffff:")) {
+      const parts = normalized.slice(7).split(":");
+      if (parts.length === 2) {
+        const a = parseInt(parts[0], 16), b = parseInt(parts[1], 16);
+        return [a >> 8, a & 255, b >> 8, b & 255].join(".");
+      }
+    }
+    return normalized;
+  }
+  return null;
+}
+
+Deno.serve(async (req) => {
+  if (req.headers.get("origin") !== ORIGIN) return reply("origin_not_allowed", 403);
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (req.method !== "POST") return reply("method_not_allowed", 405);
+  if (req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return reply("invalid_request", 415);
+
+  let input: unknown;
+  try { input = await readBody(req); } catch { return reply("invalid_request", 400); }
+  if (!input || typeof input !== "object" || Array.isArray(input)) return reply("invalid_request", 400);
+  const { option, county, browser_id, token } = input as Record<string, unknown>;
+  if (typeof option !== "string" || !options.has(option) ||
+      typeof county !== "string" || !counties.has(county) ||
+      typeof browser_id !== "string" || !uuid.test(browser_id) ||
+      typeof token !== "string" || !token.length || token.length > 2048) {
+    return reply("invalid_request", 400);
+  }
+
+  const url = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const hmac = Deno.env.get("POLL_HMAC_SECRET");
+  const turnstile = Deno.env.get("TURNSTILE_SECRET_KEY");
+  if (!url || !serviceKey || !hmac || !/^[0-9a-f]{64}$/i.test(hmac) || !turnstile) return reply("service_unavailable", 503);
+  const ip = clientIp(req);
+  if (!ip) return reply("service_unavailable", 503);
+
+  try {
+    const key = await crypto.subtle.importKey("raw", Uint8Array.from(hmac.match(/../g)!, x => parseInt(x, 16)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const networkDigest = await digest(key, "network", ip);
+    const voterDigest = await digest(key, "voter", browser_id.toLowerCase());
+    const browserDigest = await digest(key, "browser", browser_id.toLowerCase());
+
+    async function rpc(name: string, body: Record<string, string>): Promise<unknown> {
+      const res = await fetch(url!.replace(/\/$/, "") + "/rest/v1/rpc/" + name, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: serviceKey!, Authorization: "Bearer " + serviceKey! },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) throw new Error("database");
+      return await res.json();
+    }
+    // Bound the creation of browser limiter records by applying the network limit first.
+    for (const [scope, identifier] of [["network", networkDigest], ["browser", browserDigest]]) {
+      const allowed = await rpc("mida_check_rate_limit", { p_scope: scope, p_identifier_digest_hex: identifier });
+      if (allowed === false) return reply("rate_limited", 429);
+      if (allowed !== true) throw new Error("rate_limit");
+    }
+
+    const verification = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body: new URLSearchParams({ secret: turnstile, response: token, remoteip: ip }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!verification.ok) throw new Error("captcha_provider");
+    const result = await verification.json();
+    if (result.success !== true || result.hostname !== HOSTNAME || result.action !== ACTION) {
+      return reply("captcha_failed", 400);
+    }
+    const tokenDigest = await digest(key, "captcha", token);
+    const outcome = await rpc("mida_submit_verified_vote", {
+      p_option_code: option, p_county: county, p_voter_digest_hex: voterDigest, p_token_digest_hex: tokenDigest,
+    });
+    switch (outcome) {
+      case "vote_accepted": return reply(outcome, 200);
+      case "already_voted": return reply(outcome, 409);
+      case "captcha_already_used": return reply(outcome, 409);
+      case "poll_closed": return reply(outcome, 409);
+      case "invalid_voter": case "invalid_option": case "invalid_county": case "invalid_captcha": return reply("invalid_request", 400);
+      default: return reply("service_unavailable", 503);
+    }
+  } catch {
+    // Never log tokens, identifiers, votes, secrets, or raw IP addresses.
+    return reply("service_unavailable", 503);
+  }
+});
