@@ -200,13 +200,26 @@
       <label class="opt"><input type="radio" name="v" value="reject" disabled><span><b>Reject it outright</b><br><span class="note">Vote it down entirely</span></span></label>
       <label class="f" for="county">Your county</label>
       <select id="county" disabled><option value="">Choose your county</option></select>
+      <label class="f" for="poll-message">Anything you want lawmakers to hear? <span class="note">(optional)</span></label>
+      <textarea id="poll-message" rows="4" maxlength="2000" aria-describedby="feedback-note" disabled></textarea>
+      <p class="note poll-field-note" id="feedback-note">Messages are stored privately for review. Please do not include names, contact details or other personal information.</p>
+      <div class="brochure-request">
+        <h3>MIDA explainer brochure</h3>
+        <p class="note">Request a one-time email containing the PDF. No subscription is created.</p>
+        <label class="opt brochure-opt"><input type="checkbox" id="brochure-requested" disabled><span>Send me the MIDA explainer brochure by email.</span></label>
+        <div id="brochure-email-fields" hidden>
+          <label class="f" for="brochure-email">Your email address</label>
+          <input id="brochure-email" type="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="you@example.com" aria-describedby="brochure-email-note" disabled>
+          <p class="note poll-field-note" id="brochure-email-note">Required only for brochure delivery. Use your own email address. It is stored separately from your vote.</p>
+        </div>
+      </div>
       <div id="poll-captcha" style="margin-top:18px" hidden></div>
       <p class="err" id="err" role="alert"></p>
       <button class="btn" type="submit" disabled>Submit my vote</button>
-      <p class="note" style="margin-top:12px">No name, email or phone number is required. Individual votes are not public. Browser-based duplicate protection and CAPTCHA reduce repeat voting but cannot guarantee one vote per person. This is an informal, self-selected poll, not an official referendum or representative survey.</p>
+      <p class="note" style="margin-top:12px">No contact details are required to vote. Email is only collected if you request the brochure. Individual votes are not public. Browser-based duplicate protection and CAPTCHA reduce repeat voting but cannot guarantee one vote per person. This is an informal, self-selected poll, not an official referendum or representative survey.</p>
     </form>
     <div>
-      <div class="alert" id="thanks" hidden><h3>Your vote has been recorded.</h3><p style="margin:0">The results below reflect the combined votes received by the poll.</p></div>
+      <div class="alert" id="thanks" hidden><h3>Your vote has been recorded.</h3><p style="margin:0">The results below reflect the combined votes received by the poll.</p><p id="brochure-receipt" class="note" role="status" hidden></p></div>
       <h2 style="margin-top:20px">Results so far</h2>
       <div class="res" id="res"></div>
       <p class="note" id="total">Loading results…</p>
