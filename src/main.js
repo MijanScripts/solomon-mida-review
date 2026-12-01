@@ -91,6 +91,11 @@ const countyPicker=(()=>{
     active=-1;typed='';
   }
   function place(){
+    if(window.matchMedia('(max-width:860px), (pointer:coarse)').matches){
+      root.dataset.up='false';
+      list.style.removeProperty('max-height');
+      return;
+    }
     const r=trigger.getBoundingClientRect();
     const header=document.querySelector('header').getBoundingClientRect().bottom;
     const bottomBar=document.querySelector('.mbar');
@@ -145,7 +150,9 @@ const countyPicker=(()=>{
   });
   // Keep focus on the combobox while its options are clicked or tapped.
   list.addEventListener('mousedown',event=>event.preventDefault());
-  root.addEventListener('focusout',event=>{if(!root.contains(event.relatedTarget))close();});
+  // Touch browsers can blur the trigger with a null relatedTarget before an option click.
+  // Outside pointer events and Tab already dismiss the list; do not swallow that tap.
+  root.addEventListener('focusout',event=>{if(event.relatedTarget&&!root.contains(event.relatedTarget))close();});
   document.addEventListener('pointerdown',event=>{if(!root.contains(event.target))close();});
   window.addEventListener('resize',()=>{if(!list.hidden)place();});
   window.addEventListener('scroll',()=>{if(!list.hidden)place();},{passive:true});
