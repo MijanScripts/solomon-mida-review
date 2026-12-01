@@ -1,8 +1,12 @@
 // MR.4E — Anonymous public poll. Deploy only to the MIDA Review project.
 import { isIP } from "node:net";
 
-const ORIGIN = "https://mijanscripts.github.io";
-const HOSTNAME = "mijanscripts.github.io";
+// Exact allowed origins; bind the CAPTCHA hostname to the requesting origin.
+const ALLOWED_ORIGINS = new Map([
+  ["https://mijanscripts.github.io", "mijanscripts.github.io"],
+  ["https://midareview.com", "midareview.com"],
+  ["https://www.midareview.com", "www.midareview.com"],
+]);
 const ACTION = "mida_vote";
 const options = new Set(["accept", "review", "reject"]);
 const counties = new Set([
@@ -12,16 +16,7 @@ const counties = new Set([
 ]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const encoder = new TextEncoder();
-const cors = {
-  "Access-Control-Allow-Origin": ORIGIN,
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "content-type",
-  "Vary": "Origin",
-  "Cache-Control": "no-store",
-};
-function reply(code: string, status: number) {
-  return Response.json({ code }, { status, headers: cors });
-}
+
 async function readBody(req: Request): Promise<unknown> {
   const reader = req.body?.getReader();
   if (!reader) throw new Error("body");
@@ -67,7 +62,19 @@ function clientIp(req: Request): string | null {
 }
 
 Deno.serve(async (req) => {
-  if (req.headers.get("origin") !== ORIGIN) return reply("origin_not_allowed", 403);
+  const origin = req.headers.get("origin") ?? "";
+  const hostname = ALLOWED_ORIGINS.get(origin);
+  const cors: Record<string, string> = {
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "content-type",
+    "Vary": "Origin",
+    "Cache-Control": "no-store",
+  };
+  if (hostname) cors["Access-Control-Allow-Origin"] = origin;
+  function reply(code: string, status: number) {
+    return Response.json({ code }, { status, headers: cors });
+  }
+  if (!hostname) return reply("origin_not_allowed", 403);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "POST") return reply("method_not_allowed", 405);
   if (req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") return reply("invalid_request", 415);
@@ -121,7 +128,7 @@ Deno.serve(async (req) => {
     });
     if (!verification.ok) throw new Error("captcha_provider");
     const result = await verification.json();
-    if (result.success !== true || result.hostname !== HOSTNAME || result.action !== ACTION) {
+    if (result.success !== true || result.hostname !== hostname || result.action !== ACTION) {
       return reply("captcha_failed", 400);
     }
     const tokenDigest = await digest(key, "captcha", token);
