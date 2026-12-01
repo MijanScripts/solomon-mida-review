@@ -180,6 +180,18 @@ const err=document.getElementById('err');
 const submit=form.querySelector('button[type=submit]');
 const captchaHost=document.getElementById('poll-captcha');
 const choices=[...form.querySelectorAll('input[name=v]')];
+const messageInput=document.getElementById('poll-message');
+const brochureRequested=document.getElementById('brochure-requested');
+const brochureEmail=document.getElementById('brochure-email');
+const brochureFields=document.getElementById('brochure-email-fields');
+const brochureReceipt=document.getElementById('brochure-receipt');
+const validEmail=/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+brochureRequested.addEventListener('change',()=>{
+  if(!brochureRequested.checked)brochureEmail.value='';
+  err.textContent='';
+  sync();
+});
+brochureEmail.addEventListener('input',()=>{err.textContent='';});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 let browserId='', voted=false, storageOK=true;
 try {
@@ -200,6 +212,11 @@ function sync(){
   choices.forEach(x=>x.disabled=!canVote);
   sel.disabled=!canVote;
   countyPicker.setDisabled(!canVote);
+  messageInput.disabled=!canVote;
+  brochureRequested.disabled=!canVote;
+  brochureFields.hidden=!brochureRequested.checked;
+  brochureEmail.disabled=!canVote||!brochureRequested.checked;
+  brochureEmail.required=brochureRequested.checked&&!voted;
   submit.disabled=!canVote||!token;
   submit.style.opacity=submit.disabled?'0.6':'1';
   submit.textContent=pending?'Submitting…':'Submit my vote';
@@ -288,6 +305,9 @@ function resetCaptcha(){
 }
 function markVoted(){
   voted=true;
+  messageInput.value='';
+  brochureEmail.value='';
+  brochureRequested.checked=false;
   try{localStorage.setItem(VOTED_KEY,browserId);}catch{}
 }
 form.addEventListener('submit',async e=>{
@@ -297,7 +317,18 @@ form.addEventListener('submit',async e=>{
   if(!selected||!Object.hasOwn(labels,selected.value)){err.textContent='Please choose one of the three options.';return;}
   if(!counties.includes(sel.value)){err.textContent='Please choose your county.';return;}
   if(!token){err.textContent='Please complete the verification.';return;}
-  const payload={option:selected.value,county:sel.value,browser_id:browserId,token};
+  const requested=brochureRequested.checked;
+  const email=requested?brochureEmail.value.trim().toLowerCase():'';
+  const message=messageInput.value.trim();
+  if(requested&&(!validEmail.test(email)||email.length>254||!brochureEmail.validity.valid)){
+    err.textContent='Please enter a valid email address to receive the brochure.';
+    brochureEmail.focus();return;
+  }
+  if(message.length>2000||/[\u0000\uD800-\uDFFF]/u.test(message)){
+    err.textContent='Please enter a valid message of no more than 2,000 characters.';
+    messageInput.focus();return;
+  }
+  const payload={option:selected.value,county:sel.value,browser_id:browserId,token,message,email,brochure_requested:requested};
   pending=true;err.textContent='';sync();
   try{
     const response=await fetch(API+'/functions/v1/mida-vote',{
@@ -305,9 +336,16 @@ form.addEventListener('submit',async e=>{
       body:JSON.stringify(payload),cache:'no-store',signal:AbortSignal.timeout(35000)
     });
     const result=await response.json();
-    if(response.ok&&result.code==='vote_accepted'){markVoted();}
+    if(response.ok&&result.code==='vote_accepted'){
+      if(requested){
+        brochureReceipt.textContent='Your brochure request was recorded. If this edition has not already been requested for your email address, it will be processed automatically. Please check your inbox and spam folder.';
+        brochureReceipt.hidden=false;
+      }
+      markVoted();
+    }
     else if(response.status===409&&result.code==='already_voted'){markVoted();}
     else if(result.code==='poll_closed'){pollStatus='closed';err.textContent='Voting is currently closed.';}
+    else if(result.code==='invalid_email'){err.textContent='Please enter a valid email address to receive the brochure.';}
     else if(result.code==='rate_limited'){err.textContent='Too many attempts. Please try again in ten minutes.';}
     else if(['captcha_failed','captcha_already_used'].includes(result.code)){err.textContent='Verification expired or failed. Please complete a new verification.';}
     else {err.textContent='Your vote could not be confirmed. Please try again.';}
@@ -317,7 +355,7 @@ form.addEventListener('submit',async e=>{
 addEventListener('hashchange',()=>{if(onPoll())void refreshResults();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&onPoll())void refreshResults();});
 addEventListener('online',()=>{if(onPoll())void refreshResults();});
-addEventListener('storage',e=>{if(e.key===VOTED_KEY&&e.newValue===browserId){voted=true;sync();}});
+addEventListener('storage',e=>{if(e.key===VOTED_KEY&&e.newValue===browserId){markVoted();sync();}});
 setInterval(()=>void refreshResults(),15000);
 sync();
 if(onPoll())void refreshResults();

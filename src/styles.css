@@ -176,3 +176,16 @@ footer .wrap{padding:0;max-width:1168px}
   .county-picker__option:not([data-active=true]):not([aria-selected=true]):hover{background:transparent}
   .county-picker__option:active{background:var(--blue2)}
 }
+
+/* One-time brochure request and optional feedback. */
+#poll-message{display:block;resize:vertical;min-height:112px;line-height:1.5}
+.poll-field-note{margin:6px 0 0}
+.brochure-request{margin-top:22px;padding:clamp(14px,2vw,20px);border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.brochure-request h3{margin:0 0 6px}
+.brochure-request > p{margin:0 0 12px}
+.brochure-opt{margin-bottom:0;align-items:center;padding:12px;min-height:48px}
+.brochure-opt input{margin-top:0}
+#brochure-email-fields[hidden],#brochure-receipt[hidden]{display:none!important}
+#brochure-email-fields label.f{margin-top:14px}
+#brochure-receipt{margin:12px 0 0}
+#poll-message:disabled,#brochure-email:disabled{opacity:.65}
