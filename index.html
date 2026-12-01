@@ -193,31 +193,24 @@
   <div class="band wrap grid2">
     <form class="poll" id="pollForm" novalidate>
       <h1>What should the Legislature do with the MIDA?</h1>
-      <p>Your answer will be shared, with all others, with the House and Senate committees reviewing the deal. It takes 10 seconds.</p>
-      <label class="opt"><input type="radio" name="v" value="accept"><span><b>Accept it as is</b><br><span class="note">Ratify the agreement in its current form</span></span></label>
-      <label class="opt"><input type="radio" name="v" value="review"><span><b>Review it first</b><br><span class="note">Open review with public hearings and independent checks before any approval</span></span></label>
-      <label class="opt"><input type="radio" name="v" value="reject"><span><b>Reject it outright</b><br><span class="note">Vote it down entirely</span></span></label>
+      <p>Choose one of the three options and your county.</p>
+      <p id="poll-status" class="alert" role="status">Checking whether voting is open…</p>
+      <label class="opt"><input type="radio" name="v" value="accept" disabled><span><b>Accept it as is</b><br><span class="note">Ratify the agreement in its current form</span></span></label>
+      <label class="opt"><input type="radio" name="v" value="review" disabled><span><b>Review it first</b><br><span class="note">Open review with public hearings and independent checks before any approval</span></span></label>
+      <label class="opt"><input type="radio" name="v" value="reject" disabled><span><b>Reject it outright</b><br><span class="note">Vote it down entirely</span></span></label>
       <label class="f" for="county">Your county</label>
-      <select id="county"><option value="">Choose your county</option></select>
-      <label class="f" for="msg">Anything you want lawmakers to hear? <span class="note">(optional)</span></label>
-      <textarea id="msg" rows="3"></textarea>
-      <label class="f" for="name">Your name <span class="note">(optional)</span></label>
-      <input id="name" type="text" autocomplete="name">
-      <label class="f" for="email">Your email <span class="note">(to receive the explainer brochure)</span></label>
-      <input id="email" type="email" autocomplete="email" inputmode="email">
-      <label class="f" for="wa">WhatsApp number <span class="note">(optional, if you'd rather get it on WhatsApp)</span></label>
-      <input id="wa" type="tel" autocomplete="tel" inputmode="tel" placeholder="+231 ...">
-      <label class="opt" style="margin-top:14px"><input type="checkbox" id="consent"><span class="note" style="color:inherit">Send me the MIDA explainer brochure and updates on the review. I can unsubscribe at any time.</span></label>
+      <select id="county" disabled><option value="">Choose your county</option></select>
+      <div id="poll-captcha" style="margin-top:18px" hidden></div>
       <p class="err" id="err" role="alert"></p>
-      <button class="btn" type="submit">Submit my vote</button>
-      <p class="note" style="margin-top:12px">One vote per person. Your name, email and number are never published or given to lawmakers, the government or the company. Results are shared only as totals by county.</p>
+      <button class="btn" type="submit" disabled>Submit my vote</button>
+      <p class="note" style="margin-top:12px">No name, email or phone number is required. Individual votes are not public. Browser-based duplicate protection and CAPTCHA reduce repeat voting but cannot guarantee one vote per person. This is an informal, self-selected poll, not an official referendum or representative survey.</p>
     </form>
     <div>
-      <div class="alert" id="thanks" hidden><h3>Thank you — your voice is counted.</h3><p style="margin:0">If you left your email or WhatsApp, the MIDA explainer brochure is on its way. Now help others have their say: share midareview.com on WhatsApp and Facebook.</p></div>
+      <div class="alert" id="thanks" hidden><h3>Your vote has been recorded.</h3><p style="margin:0">The results below reflect the combined votes received by the poll.</p></div>
       <h2 style="margin-top:20px">Results so far</h2>
       <div class="res" id="res"></div>
-      <p class="note" id="total"></p>
-      <p class="note">Preview only: in this demo, votes are saved on this device alone. The live site needs a poll server so every vote is counted together.</p>
+      <p class="note" id="total">Loading results…</p>
+      <p class="note" id="results-status" role="status">Results refresh automatically while this page is open.</p>
     </div>
   </div>
 </section>
