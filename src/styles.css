@@ -139,3 +139,22 @@ footer .wrap{padding:0;max-width:1168px}
  table{font-size:14px}
 }
 @media(prefers-reduced-motion:reduce){nav a,.opt{transition:none}}
+
+/* Accessible, theme-aware county dropdown. */
+.county-picker{position:relative;width:100%}
+.county-picker [hidden]{display:none!important}
+.county-picker__trigger{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:50px;padding:12px 15px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;text-align:left;cursor:pointer}
+.county-picker__trigger[data-empty=true]{color:var(--mute)}
+.county-picker__trigger:not(:disabled):hover{border-color:light-dark(#0e2f6b,#9fbcf0)}
+.county-picker__trigger[aria-expanded=true]{border-color:light-dark(#0e2f6b,#9fbcf0);box-shadow:0 0 0 3px light-dark(#0e2f6b14,#9fbcf020)}
+.county-picker__trigger:focus-visible{outline:2px solid light-dark(#0e2f6b,#9fbcf0);outline-offset:3px}
+.county-picker__trigger:disabled{opacity:.6;cursor:not-allowed}
+.county-picker__chevron{width:9px;height:9px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:0 4px 4px 0;flex:none}
+.county-picker__trigger[aria-expanded=true] .county-picker__chevron{transform:rotate(225deg);margin-top:5px}
+.county-picker__list{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:8;margin:0;padding:5px;list-style:none;max-height:300px;overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:13px;background:var(--bg);box-shadow:0 12px 32px light-dark(#0e2f6b24,#0007)}
+.county-picker[data-up=true] .county-picker__list{top:auto;bottom:calc(100% + 6px)}
+.county-picker__option{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:9px 11px;border-radius:8px;cursor:pointer;font-size:16px;line-height:1.35}
+.county-picker__option[data-active=true],.county-picker__option:hover{background:var(--blue2)}
+.county-picker__option[aria-selected=true]{font-weight:600;color:light-dark(#0e2f6b,#b8cdf5);background:var(--blue2)}
+.county-picker__option[aria-selected=true]::after{content:"✓";flex:none;font-weight:600}
+@media(max-width:600px){.county-picker__trigger{min-height:52px}.county-picker__option{min-height:48px}}
