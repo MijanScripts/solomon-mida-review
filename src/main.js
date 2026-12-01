@@ -31,6 +31,135 @@ const counties=['Bomi','Bong','Gbarpolu','Grand Bassa','Grand Cape Mount','Grand
 const sel=document.getElementById('county');
 sel.insertAdjacentHTML('beforeend',counties.map(c=>`<option>${c}</option>`).join(''));
 
+// Enhance the existing county select without changing its value or validation.
+const countyPicker=(()=>{
+  const label=document.querySelector('label[for="county"]');
+  const root=document.createElement('div');
+  root.className='county-picker';
+  const trigger=document.createElement('button');
+  trigger.type='button';
+  trigger.id='county-picker-trigger';
+  trigger.className='county-picker__trigger';
+  trigger.setAttribute('role','combobox');
+  trigger.setAttribute('aria-haspopup','listbox');
+  trigger.setAttribute('aria-expanded','false');
+  trigger.setAttribute('aria-controls','county-picker-list');
+  const value=document.createElement('span');
+  value.id='county-picker-value';
+  const chevron=document.createElement('span');
+  chevron.className='county-picker__chevron';
+  chevron.setAttribute('aria-hidden','true');
+  trigger.append(value,chevron);
+  const list=document.createElement('ul');
+  list.id='county-picker-list';
+  list.className='county-picker__list';
+  list.setAttribute('role','listbox');
+  list.hidden=true;
+  label.id='county-picker-label';
+  trigger.setAttribute('aria-labelledby','county-picker-label county-picker-value');
+  list.setAttribute('aria-labelledby','county-picker-label');
+  const items=counties.map((county,i)=>{
+    const item=document.createElement('li');
+    item.id='county-picker-option-'+i;
+    item.className='county-picker__option';
+    item.setAttribute('role','option');
+    item.textContent=county;
+    item.addEventListener('click',()=>choose(i));
+    list.append(item);
+    return item;
+  });
+  let active=-1, typed='', lastTyped=0;
+  function updateValue(){
+    value.textContent=sel.value||'Choose your county';
+    trigger.dataset.empty=String(!sel.value);
+    items.forEach((item,i)=>item.setAttribute('aria-selected',String(counties[i]===sel.value)));
+  }
+  function setActive(i){
+    active=Math.max(0,Math.min(items.length-1,i));
+    items.forEach((item,index)=>item.dataset.active=String(index===active));
+    trigger.setAttribute('aria-activedescendant',items[active].id);
+    const item=items[active];
+    if(item.offsetTop<list.scrollTop)list.scrollTop=item.offsetTop;
+    else if(item.offsetTop+item.offsetHeight>list.scrollTop+list.clientHeight)
+      list.scrollTop=item.offsetTop+item.offsetHeight-list.clientHeight;
+  }
+  function close(){
+    list.hidden=true;
+    trigger.setAttribute('aria-expanded','false');
+    trigger.removeAttribute('aria-activedescendant');
+    items.forEach(item=>delete item.dataset.active);
+    active=-1;typed='';
+  }
+  function place(){
+    const r=trigger.getBoundingClientRect();
+    const header=document.querySelector('header').getBoundingClientRect().bottom;
+    const bottomBar=document.querySelector('.mbar');
+    const bottom=bottomBar.getClientRects().length?bottomBar.getBoundingClientRect().top:window.innerHeight;
+    const below=bottom-r.bottom-12, above=r.top-Math.max(0,header)-12;
+    const up=below<240&&above>below;
+    root.dataset.up=String(up);
+    list.style.maxHeight=Math.max(72,Math.min(300,up?above:below))+'px';
+  }
+  function open(index){
+    if(trigger.disabled)return;
+    place();
+    list.hidden=false;
+    trigger.setAttribute('aria-expanded','true');
+    setActive(index??Math.max(0,counties.indexOf(sel.value)));
+  }
+  function choose(i){
+    if(trigger.disabled||!counties[i])return;
+    sel.value=counties[i];
+    sel.dispatchEvent(new Event('change',{bubbles:true}));
+    updateValue();close();trigger.focus({preventScroll:true});
+  }
+  trigger.addEventListener('click',()=>list.hidden?open():close());
+  trigger.addEventListener('keydown',event=>{
+    const key=event.key;
+    if(key==='Tab'){close();return;}
+    if(key==='Escape'&&!list.hidden){event.preventDefault();close();return;}
+    if(['ArrowDown','ArrowUp','Home','End'].includes(key)){
+      event.preventDefault();
+      if(list.hidden){open(key==='End'||key==='ArrowUp'&&!sel.value?items.length-1:key==='Home'?0:undefined);return;}
+      setActive(key==='Home'?0:key==='End'?items.length-1:active+(key==='ArrowDown'?1:-1));
+      return;
+    }
+    if(key==='Enter'||key===' '){
+      event.preventDefault();
+      if(list.hidden)open();else choose(active);
+      return;
+    }
+    if(key.length===1&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&key.trim()){
+      event.preventDefault();
+      if(list.hidden)open();
+      const now=Date.now(), char=key.toLowerCase();
+      typed=now-lastTyped>700?'':typed;
+      typed+=char;lastTyped=now;
+      const query=[...typed].every(c=>c===char)?char:typed;
+      const start=query.length===1?active+1:0;
+      for(let n=0;n<counties.length;n++){
+        const i=(start+n)%counties.length;
+        if(counties[i].toLowerCase().startsWith(query)){setActive(i);break;}
+      }
+    }
+  });
+  // Keep focus on the combobox while its options are clicked or tapped.
+  list.addEventListener('mousedown',event=>event.preventDefault());
+  root.addEventListener('focusout',event=>{if(!root.contains(event.relatedTarget))close();});
+  document.addEventListener('pointerdown',event=>{if(!root.contains(event.target))close();});
+  window.addEventListener('resize',()=>{if(!list.hidden)place();});
+  window.addEventListener('scroll',()=>{if(!list.hidden)place();},{passive:true});
+  window.addEventListener('hashchange',close);
+  sel.addEventListener('change',updateValue);
+  root.append(trigger,list);
+  sel.after(root);
+  sel.hidden=true;
+  label.htmlFor=trigger.id;
+  updateValue();
+  return {setDisabled(disabled){trigger.disabled=disabled;if(disabled)close();}};
+})();
+
+
 const labels={accept:'Accept as is',review:'Review first',reject:'Reject'};
 const API='https://sztfepbmjzhjaighukms.supabase.co';
 const PUBLIC_KEY='sb_publishable_zq2NDsmx1lAtsCOTAL5knw_YOaElBVq';
@@ -63,6 +192,7 @@ function sync(){
   const canVote=pollStatus==='open'&&fresh&&storageOK&&!voted&&!pending;
   choices.forEach(x=>x.disabled=!canVote);
   sel.disabled=!canVote;
+  countyPicker.setDisabled(!canVote);
   submit.disabled=!canVote||!token;
   submit.style.opacity=submit.disabled?'0.6':'1';
   submit.textContent=pending?'Submitting…':'Submit my vote';
